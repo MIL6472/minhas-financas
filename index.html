@@ -148,6 +148,7 @@ svg text{fill:var(--mute);font-size:11px}
 
   <div class="card">
     <h2>Gastos por categoria e orçamento</h2>
+    <div id="catChart" style="text-align:center"></div>
     <div id="cats"></div>
     <div class="mute" style="font-size:12px;margin-top:8px">Defina um limite mensal em cada categoria. Ele vale para todos os meses.</div>
   </div>
@@ -573,8 +574,19 @@ function renderMethods(a,out){
   $('methods').innerHTML=ks.length?ks.map(k=>`<div class="row"><div>${MICON[k]||''} <b>${esc(k)}</b> ${brl.format(by[k])}<span class="mute"> · ${Math.round(by[k]/out*100)}%</span></div><div></div><div class="bar"><i style="width:${by[k]/out*100}%"></i></div></div>`).join(''):'<div class="empty">Sem despesas neste mês.</div>';
 }
 
+function renderCatChart(spent,out){
+  const el=$('catChart');
+  const arr=Object.keys(spent).filter(k=>spent[k]>0).map(k=>({k,v:spent[k]})).sort((x,y)=>y.v-x.v);
+  if(!arr.length){el.innerHTML='<div class="mute" style="font-size:13px;padding:6px 0 12px">Sem despesas neste mês.</div>';return}
+  const top=arr.slice(0,7),rest=arr.slice(7).reduce((t,g)=>t+g.v,0);
+  if(rest>0)top.push({k:'Outras categorias',v:rest});
+  const segs=top.map((g,i)=>({k:g.k,v:g.v,f:g.v/out,c:'--s'+(i+1)}));
+  el.innerHTML=donutSvg(segs,out,'Despesas','Gastos por categoria no mês')+
+    '<div style="text-align:left;margin:6px 0 14px">'+segs.map(g=>`<div style="display:flex;align-items:center;gap:8px;font-size:13px;padding:3px 0"><i style="width:10px;height:10px;border-radius:2px;flex:none;background:var(${g.c})"></i><span style="flex:1">${esc(g.k)}</span><span>${esc(brl.format(g.v))}</span><span class="mute" style="width:42px;text-align:right">${Math.round(g.f*100)}%</span></div>`).join('')+'</div>';
+}
 function renderCats(a,out){
   const spent={};a.filter(x=>x.type==='expense').forEach(x=>spent[x.cat]=(spent[x.cat]||0)+x.amount);
+  renderCatChart(spent,out);
   const cats=EXP.filter(c=>spent[c]||S.settings.budgets[c]).concat(EXP.filter(c=>!spent[c]&&!S.settings.budgets[c]));
   $('cats').innerHTML=cats.map(c=>{
     const s=spent[c]||0,b=S.settings.budgets[c]||0,p=b?s/b:0;
@@ -819,12 +831,12 @@ function barsSvg(labels,series){
   });
   return s+'</svg>';
 }
-function donutSvg(segs,total){
+function donutSvg(segs,total,lab,aria){
   const C=2*Math.PI*70;let off=0;
-  let s=`<svg viewBox="0 0 200 200" width="100%" style="max-width:240px" role="img" aria-label="Alocação da carteira por classe">`;
+  let s=`<svg viewBox="0 0 200 200" width="100%" style="max-width:240px" role="img" aria-label="${esc(aria||'Alocação da carteira por classe')}">`;
   segs.forEach(g=>{const len=g.f*C,gap=segs.length>1?Math.min(2,len):0;
     s+=`<circle r="70" cx="100" cy="100" fill="none" stroke="var(${g.c})" stroke-width="32" stroke-dasharray="${Math.max(0,len-gap)} ${C-len+gap}" stroke-dashoffset="${-off}" transform="rotate(-90 100 100)" data-tip="${esc(g.k+'\n'+brl.format(g.v)+' · '+fpc(g.f))}"/>`;off+=len});
-  return s+`<text x="100" y="96" text-anchor="middle" style="font-size:11px">Patrimônio</text><text x="100" y="116" text-anchor="middle" style="font-size:15px;font-weight:700;fill:var(--ink)">${esc(brl.format(total))}</text></svg>`;
+  return s+`<text x="100" y="96" text-anchor="middle" style="font-size:11px">${esc(lab||'Patrimônio')}</text><text x="100" y="116" text-anchor="middle" style="font-size:15px;font-weight:700;fill:var(--ink)">${esc(brl.format(total))}</text></svg>`;
 }
 
 /* ---------- views ---------- */
