@@ -95,21 +95,31 @@ svg text{fill:var(--mute);font-size:11px}
 .thead{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:12px}
 .dayh{display:flex;justify-content:space-between;font-size:12px;color:var(--mute);text-transform:uppercase;letter-spacing:.04em;margin:12px 0 2px}
 @media(max-width:760px){.kpi strong{font-size:18px}.cards{grid-template-columns:1fr 1fr}.grid{grid-template-columns:1fr}form.f{grid-template-columns:repeat(2,1fr)}.c2,.c3{grid-column:span 1}.day{min-height:56px}.day span{font-size:10px}}
+
+.menuBtn{width:42px;height:42px;padding:0;display:inline-flex;align-items:center;justify-content:center;flex:none}
+.menuBtn svg{width:22px;height:22px}
+.hl{display:flex;align-items:center;gap:10px}
+#drawerBg{position:fixed;inset:0;background:rgba(0,0,0,.4);z-index:40}
+#drawer{position:fixed;top:0;left:0;bottom:0;width:260px;max-width:82vw;background:var(--card);border-right:1px solid var(--line);z-index:41;padding:16px 12px;display:flex;flex-direction:column;gap:6px;box-shadow:0 0 24px rgba(0,0,0,.2)}
+#drawer h3{margin:4px 8px 10px;font-size:16px}
+#drawer button{text-align:left;border-radius:10px;padding:12px 14px;font-size:15px}
+#drawer button.on{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.foot{margin-top:28px;padding-top:16px;border-top:1px solid var(--line);text-align:center}
+.foot button{padding:10px 28px}
 </style>
 </head>
 <body>
 <div class="wrap">
 <header>
-  <div><h1>💰 Minhas Finanças</h1><div id="status" style="display:inline">carregando…</div> <button id="logout" class="ghost" hidden style="padding:0 6px;font-size:12px;text-decoration:underline">Sair</button></div>
+  <div class="hl"><button id="menuBtn" class="menuBtn" aria-label="Abrir menu" aria-expanded="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M4 6h16M4 12h16M4 18h16"/></svg></button><div><h1>💰 Minhas Finanças</h1><div id="status" style="display:inline">carregando…</div></div></div>
   <div class="nav"><button id="prev" aria-label="Mês anterior">‹</button><b id="monthLabel"></b><button id="next" aria-label="Próximo mês">›</button><button id="today">Hoje</button></div>
 </header>
 
 <div class="card" id="legacy" hidden><b>Dados deste aparelho encontrados.</b> Encontrei lançamentos salvos aqui de antes do login. Quer importá-los para a sua conta?
   <div style="margin-top:8px;display:flex;gap:8px"><button class="pri" id="lgYes">Importar para minha conta</button><button id="lgNo">Agora não</button></div></div>
-<div class="tabs"><button id="tabMain" class="on">📊 Mês</button><button id="tabTrips">✈️ Viagens</button><button id="tabInv">📈 Investimentos</button></div>
-<div id="viewMain">
-<div class="cards" id="kpis"></div>
-
+<div id="drawerBg" hidden></div>
+<nav id="drawer" hidden aria-label="Menu"><h3>Menu</h3><button id="tabMain" class="on">📊 Finanças do mês</button><button id="tabAgenda">📅 Agenda</button><button id="tabTrips">✈️ Viagens</button><button id="tabInv">📈 Investimentos</button></nav>
+<div id="viewAgenda" hidden>
 <div class="grid">
   <div class="card full">
     <h2>📅 Calendário / agenda</h2>
@@ -119,7 +129,12 @@ svg text{fill:var(--mute);font-size:11px}
 
   <div class="card" id="dayCard"></div>
   <div class="card"><h2>⏰ Próximos 7 dias e pendências</h2><div id="upcoming"></div></div>
+</div>
+</div>
+<div id="viewMain">
+<div class="cards" id="kpis"></div>
 
+<div class="grid">
   <div class="card full" id="formCard">
     <h2>Novo lançamento</h2>
     <form class="f" id="form" autocomplete="off">
@@ -180,6 +195,7 @@ svg text{fill:var(--mute);font-size:11px}
 </div>
 <div id="viewTrips" hidden></div>
 <div id="viewInv" hidden></div>
+<footer class="foot"><button id="logout" hidden>Sair da conta</button></footer>
 </div>
 
 <div id="auth" hidden><div class="card authbox">
@@ -475,12 +491,16 @@ function go(ym,sel){S.ym=ym;S.sel=sel||(ym===ymOf(new Date())?todayStr():ym+'-01
 
 /* ---------- render ---------- */
 function render(){
-  $('viewMain').hidden=S.view!=='main';$('viewTrips').hidden=S.view!=='trips';$('viewInv').hidden=S.view!=='inv';
-  document.querySelector('.nav').style.visibility=S.view==='main'?'visible':'hidden';
-  ['Main','Trips','Inv'].forEach(k=>$('tab'+k).classList.toggle('on',S.view===k.toLowerCase()));
-  if(S.view==='trips')renderTrips();else if(S.view==='inv')renderInv();else renderMain();
+  $('viewMain').hidden=S.view!=='main';$('viewAgenda').hidden=S.view!=='agenda';$('viewTrips').hidden=S.view!=='trips';$('viewInv').hidden=S.view!=='inv';
+  document.querySelector('.nav').style.visibility=(S.view==='main'||S.view==='agenda')?'visible':'hidden';
+  ['Main','Agenda','Trips','Inv'].forEach(k=>$('tab'+k).classList.toggle('on',S.view===k.toLowerCase()));
+  if(S.view==='trips')renderTrips();else if(S.view==='inv')renderInv();else if(S.view==='agenda')renderAgenda();else renderMain();
 }
 function tripTag(id){const t=S.settings.trips.find(v=>v.id===id);return t?`<span class="tag">✈️ ${esc(t.name)}</span>`:''}
+function renderAgenda(){
+  $('monthLabel').textContent=label(S.ym);
+  renderCal();renderDay();renderUpcoming();
+}
 function renderMain(){
   $('monthLabel').textContent=label(S.ym);
   const a=txs(S.ym),inc=sum(a,'income'),out=sum(a,'expense'),bal=inc-out;
@@ -492,7 +512,7 @@ function renderMain(){
     kpi('Despesas',brl.format(out),'out',pendOut?`a pagar ${brl.format(pendOut)}`:'')+
     kpi('Saldo do mês',brl.format(bal),bal>=0?'in':'out','')+
     kpi('Taxa de poupança',rate===null?'—':rate+'%',rate!==null&&rate>=0?'in':'out','');
-  renderCal();renderDay();renderUpcoming();renderFixed();renderMethods(a,out);
+  renderFixed();renderMethods(a,out);
   renderCats(a,out);renderChart();renderGoal(inc,bal);renderList(a);renderForm();
 }
 const kpi=(l,v,c,n)=>`<div class="card kpi"><small>${l}</small><strong class="${c}">${esc(v)}</strong><em>${esc(n)||'&nbsp;'}</em></div>`;
@@ -534,7 +554,7 @@ function renderDay(){
   $('dayCard').querySelectorAll('[data-delev]').forEach(b=>b.onclick=()=>{S.events[ym]=evs(ym).filter(x=>x.id!==b.dataset.delev);saveMonth(ym);render()});
   const add=()=>{const title=$('evTitle').value.trim();if(!title)return;(S.events[ym]=S.events[ym]||[]).push({id:uid(),date:ds,title,time:$('evTime').value||''});saveMonth(ym);render()};
   $('evAdd').onclick=add;$('evTitle').onkeydown=e=>{if(e.key==='Enter')add()};
-  $('lanc').onclick=()=>{$('date').value=ds;$('formCard').scrollIntoView({behavior:'smooth'});$('desc').focus()};
+  $('lanc').onclick=()=>{$('date').value=ds;S.view='main';render();$('formCard').scrollIntoView({behavior:'smooth'});$('desc').focus()};
 }
 
 function renderUpcoming(){
@@ -581,7 +601,7 @@ function renderCatChart(spent,out){
   const top=arr.slice(0,7),rest=arr.slice(7).reduce((t,g)=>t+g.v,0);
   if(rest>0)top.push({k:'Outras categorias',v:rest});
   const segs=top.map((g,i)=>({k:g.k,v:g.v,f:g.v/out,c:'--s'+(i+1)}));
-  el.innerHTML=donutSvg(segs,out,'Despesas','Gastos por categoria no mês')+
+  el.innerHTML=pieSvg(segs,'Gastos por categoria no mês')+
     '<div style="text-align:left;margin:6px 0 14px">'+segs.map(g=>`<div style="display:flex;align-items:center;gap:8px;font-size:13px;padding:3px 0"><i style="width:10px;height:10px;border-radius:2px;flex:none;background:var(${g.c})"></i><span style="flex:1">${esc(g.k)}</span><span>${esc(brl.format(g.v))}</span><span class="mute" style="width:42px;text-align:right">${Math.round(g.f*100)}%</span></div>`).join('')+'</div>';
 }
 function renderCats(a,out){
@@ -831,12 +851,25 @@ function barsSvg(labels,series){
   });
   return s+'</svg>';
 }
-function donutSvg(segs,total,lab,aria){
+function donutSvg(segs,total){
   const C=2*Math.PI*70;let off=0;
-  let s=`<svg viewBox="0 0 200 200" width="100%" style="max-width:240px" role="img" aria-label="${esc(aria||'Alocação da carteira por classe')}">`;
+  let s=`<svg viewBox="0 0 200 200" width="100%" style="max-width:240px" role="img" aria-label="Alocação da carteira por classe">`;
   segs.forEach(g=>{const len=g.f*C,gap=segs.length>1?Math.min(2,len):0;
     s+=`<circle r="70" cx="100" cy="100" fill="none" stroke="var(${g.c})" stroke-width="32" stroke-dasharray="${Math.max(0,len-gap)} ${C-len+gap}" stroke-dashoffset="${-off}" transform="rotate(-90 100 100)" data-tip="${esc(g.k+'\n'+brl.format(g.v)+' · '+fpc(g.f))}"/>`;off+=len});
-  return s+`<text x="100" y="96" text-anchor="middle" style="font-size:11px">${esc(lab||'Patrimônio')}</text><text x="100" y="116" text-anchor="middle" style="font-size:15px;font-weight:700;fill:var(--ink)">${esc(brl.format(total))}</text></svg>`;
+  return s+`<text x="100" y="96" text-anchor="middle" style="font-size:11px">Patrimônio</text><text x="100" y="116" text-anchor="middle" style="font-size:15px;font-weight:700;fill:var(--ink)">${esc(brl.format(total))}</text></svg>`;
+}
+
+function pieSvg(segs,aria){
+  const R=96,c=100;let ang=-Math.PI/2;
+  let s=`<svg viewBox="0 0 200 200" width="100%" style="max-width:240px" role="img" aria-label="${esc(aria)}">`;
+  segs.forEach(g=>{
+    const tip=` data-tip="${esc(g.k+'\n'+brl.format(g.v)+' · '+Math.round(g.f*100)+'%')}"`;
+    if(g.f>=.9999){s+=`<circle cx="${c}" cy="${c}" r="${R}" fill="var(${g.c})"${tip}/>`;return}
+    const a2=ang+g.f*2*Math.PI,x1=c+R*Math.cos(ang),y1=c+R*Math.sin(ang),x2=c+R*Math.cos(a2),y2=c+R*Math.sin(a2);
+    s+=`<path d="M${c} ${c}L${x1.toFixed(2)} ${y1.toFixed(2)}A${R} ${R} 0 ${g.f>.5?1:0} 1 ${x2.toFixed(2)} ${y2.toFixed(2)}Z" fill="var(${g.c})" stroke="var(--card)" stroke-width="2" stroke-linejoin="round"${tip}/>`;
+    ang=a2;
+  });
+  return s+'</svg>';
 }
 
 /* ---------- views ---------- */
@@ -1124,9 +1157,11 @@ $('bkFile').onchange=async e=>{const f=e.target.files[0];if(f)restore(await f.te
 
 /* ---------- events ---------- */
 document.querySelectorAll('.seg button').forEach(b=>b.onclick=()=>{S.type=b.dataset.t;renderForm()});
-$('tabMain').onclick=()=>{S.view='main';render()};
-$('tabTrips').onclick=()=>{S.view='trips';render()};
-$('tabInv').onclick=()=>{S.view='inv';render()};
+function menu(open){$('drawer').hidden=!open;$('drawerBg').hidden=!open;$('menuBtn').setAttribute('aria-expanded',open)}
+$('menuBtn').onclick=()=>menu($('drawer').hidden);
+$('drawerBg').onclick=()=>menu(false);
+document.addEventListener('keydown',e=>{if(e.key==='Escape')menu(false)});
+[['Main','main'],['Agenda','agenda'],['Trips','trips'],['Inv','inv']].forEach(([k,v])=>$('tab'+k).onclick=()=>{S.view=v;menu(false);render();window.scrollTo(0,0)});
 $('prev').onclick=()=>go(shift(S.ym,-1));
 $('next').onclick=()=>go(shift(S.ym,1));
 $('today').onclick=()=>go(ymOf(new Date()));
