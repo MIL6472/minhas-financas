@@ -1,5 +1,5 @@
 // Service worker: deixa o app abrir offline. Ao alterar o app, aumente a versão abaixo.
-const CACHE = 'financas-v6';
+const CACHE = 'financas-v7';
 const FILES = ['./', 'index.html', 'config.js', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/apple-touch-icon.png'];
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES)).then(() => self.skipWaiting()));

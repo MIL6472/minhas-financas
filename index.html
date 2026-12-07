@@ -116,7 +116,7 @@ svg text{fill:var(--mute);font-size:11px}
 <div class="card" id="legacy" hidden><b>Dados deste aparelho encontrados.</b> Encontrei lançamentos salvos aqui de antes do login. Quer importá-los para a sua conta?
   <div style="margin-top:8px;display:flex;gap:8px"><button class="pri" id="lgYes">Importar para minha conta</button><button id="lgNo">Agora não</button></div></div>
 <div id="drawerBg" hidden></div>
-<nav id="drawer" hidden aria-label="Menu"><h3>Menu</h3><button id="tabMain" class="on">📊 Finanças do mês</button><button id="tabAgenda">📅 Agenda</button><button id="tabTrips">✈️ Viagens</button><button id="tabInv">📈 Investimentos</button><button id="logout" hidden style="margin-top:auto;border-color:var(--out);color:var(--out)">🚪 Sair da conta</button></nav>
+<nav id="drawer" hidden aria-label="Menu"><h3>Menu</h3><button id="tabAgenda">📅 Calendário / agenda</button><button id="tabMain" class="on">📊 Gastos do mês</button><button id="tabTrips">✈️ Viagens</button><button id="tabInv">📈 Investimentos</button><button id="logout" hidden style="margin-top:auto;border-color:var(--out);color:var(--out)">🚪 Sair da conta</button></nav>
 <div id="viewAgenda" hidden>
 <div class="grid">
   <div class="card full">
@@ -299,7 +299,8 @@ async function pull(silent){
 /* ---------- login (Supabase) ---------- */
 const SB={sess:null};
 const SESSKEY='fin-auth';
-function sbSaveSess(s){SB.sess=s;try{s?localStorage.setItem(SESSKEY,JSON.stringify(s)):localStorage.removeItem(SESSKEY)}catch(e){}}
+// A sessão fica só na memória da aba/app (sessionStorage): ao fechar o app, é preciso entrar de novo.
+function sbSaveSess(s){SB.sess=s;try{localStorage.removeItem(SESSKEY);s?sessionStorage.setItem(SESSKEY,JSON.stringify(s)):sessionStorage.removeItem(SESSKEY)}catch(e){}}
 async function sbReq(path,o={}){
   const{method='GET',body,auth=true,token}=o,h={apikey:SBKEY,'Content-Type':'application/json',...(o.headers||{})};
   if(token)h.Authorization='Bearer '+token;
@@ -372,7 +373,7 @@ async function sbFromHash(){
   }catch(e){return{err:authErr(e)}}
 }
 async function initSb(){
-  SB.sess=null;try{SB.sess=JSON.parse(localStorage.getItem(SESSKEY)||'null')}catch(e){}
+  SB.sess=null;try{localStorage.removeItem(SESSKEY);SB.sess=JSON.parse(sessionStorage.getItem(SESSKEY)||'null')}catch(e){}
   const h=await sbFromHash();
   if(h&&h.err){showAuth(h.err);return}
   if(h&&h.type==='recovery'){
