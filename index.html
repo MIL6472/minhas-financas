@@ -104,8 +104,6 @@ svg text{fill:var(--mute);font-size:11px}
 #drawer h3{margin:4px 8px 10px;font-size:16px}
 #drawer button{text-align:left;border-radius:10px;padding:12px 14px;font-size:15px}
 #drawer button.on{background:var(--ink);color:var(--bg);border-color:var(--ink)}
-.foot{margin-top:28px;padding-top:16px;border-top:1px solid var(--line);text-align:center}
-.foot button{padding:10px 28px}
 </style>
 </head>
 <body>
@@ -118,7 +116,7 @@ svg text{fill:var(--mute);font-size:11px}
 <div class="card" id="legacy" hidden><b>Dados deste aparelho encontrados.</b> Encontrei lançamentos salvos aqui de antes do login. Quer importá-los para a sua conta?
   <div style="margin-top:8px;display:flex;gap:8px"><button class="pri" id="lgYes">Importar para minha conta</button><button id="lgNo">Agora não</button></div></div>
 <div id="drawerBg" hidden></div>
-<nav id="drawer" hidden aria-label="Menu"><h3>Menu</h3><button id="tabMain" class="on">📊 Finanças do mês</button><button id="tabAgenda">📅 Agenda</button><button id="tabTrips">✈️ Viagens</button><button id="tabInv">📈 Investimentos</button></nav>
+<nav id="drawer" hidden aria-label="Menu"><h3>Menu</h3><button id="tabMain" class="on">📊 Finanças do mês</button><button id="tabAgenda">📅 Agenda</button><button id="tabTrips">✈️ Viagens</button><button id="tabInv">📈 Investimentos</button><button id="logout" hidden style="margin-top:auto;border-color:var(--out);color:var(--out)">🚪 Sair da conta</button></nav>
 <div id="viewAgenda" hidden>
 <div class="grid">
   <div class="card full">
@@ -195,7 +193,6 @@ svg text{fill:var(--mute);font-size:11px}
 </div>
 <div id="viewTrips" hidden></div>
 <div id="viewInv" hidden></div>
-<footer class="foot"><button id="logout" hidden>Sair da conta</button></footer>
 </div>
 
 <div id="auth" hidden><div class="card authbox">
@@ -687,6 +684,27 @@ function tripInfo(t){
   const elapsed=Math.max(0,Math.min(days,dayDiff(t.start,td)+1));
   return{list,total,days,elapsed,left:days-elapsed,status:td<t.start?'future':td>t.end?'done':'now'};
 }
+const money2=v=>Math.round(v*100)/100;
+function tripPeople(t,list){return[...new Set([...(t.people||[]),...list.map(x=>x.payer).filter(Boolean)])]}
+function payerField(t,list){
+  const ppl=t.people||[],last=list.length?(list.slice().reverse().find(x=>x.payer)||{}).payer||'':'';
+  if(ppl.length)return`<select id="txPayer"><option value="">Não informado</option>${ppl.map(n=>`<option${n===last?' selected':''}>${esc(n)}</option>`).join('')}</select>`;
+  return`<input id="txPayer" maxlength="40" list="payerList" placeholder="Ex.: Marcos" value="${esc(last)}"><datalist id="payerList">${tripPeople(t,list).map(n=>`<option value="${esc(n)}">`).join('')}</datalist>`;
+}
+function splitCard(t,list){
+  const names=tripPeople(t,list);
+  if(names.length<2)return`<div class="card full"><h2>👥 Divisão dos gastos</h2><div class="empty">Para dividir, informe as pessoas em <b>Editar</b> ou registre quem pagou cada gasto.</div></div>`;
+  const paid={};names.forEach(n=>paid[n]=0);let tot=0,none=0,nn=0;
+  list.forEach(x=>{if(x.payer){paid[x.payer]+=x.amount;tot+=x.amount}else{none+=x.amount;nn++}});
+  const share=tot/names.length,bal=names.map(n=>({n,paid:paid[n],b:money2(paid[n]-share)}));
+  const cr=bal.filter(v=>v.b>0.005).map(v=>({...v})).sort((a,b)=>b.b-a.b),db=bal.filter(v=>v.b<-0.005).map(v=>({...v,b:-v.b})).sort((a,b)=>b.b-a.b);
+  const pay=[];let i=0,j=0;
+  while(i<db.length&&j<cr.length){const v=money2(Math.min(db[i].b,cr[j].b));pay.push(`<b>${esc(db[i].n)}</b> paga <b>${esc(brl.format(v))}</b> para <b>${esc(cr[j].n)}</b>`);db[i].b=money2(db[i].b-v);cr[j].b=money2(cr[j].b-v);if(db[i].b<=0.005)i++;if(cr[j].b<=0.005)j++}
+  return`<div class="card full"><h2>👥 Divisão dos gastos</h2>
+    ${bal.map(v=>`<div class="row"><div><b>${esc(v.n)}</b> pagou ${esc(brl.format(v.paid))}</div><div class="${v.b>=0?'in':'out'}">${v.b>=0?'a receber':'deve'} ${esc(brl.format(Math.abs(v.b)))}</div></div>`).join('')}
+    <div style="margin-top:10px;font-size:15px">${pay.length?pay.map(x=>`<div>➡️ ${x}</div>`).join(''):'<div class="in">✅ Tudo certo, ninguém deve nada.</div>'}</div>
+    <div class="mute" style="font-size:12px;margin-top:8px">Divisão em partes iguais entre ${names.length} pessoas, sobre ${esc(brl.format(tot))} com pagador informado.${nn?` ${nn} gasto(s) sem pagador (${esc(brl.format(none))}) não entram na conta.`:''}</div></div>`;
+}
 const STL={future:'planejada',now:'em andamento',done:'concluída'};
 function deleteTrip(id){
   Object.keys(S.months).forEach(m=>{let ch=false;S.months[m].forEach(x=>{if(x.trip===id){delete x.trip;ch=true}});if(ch)saveMonth(m)});
@@ -696,13 +714,15 @@ function renderTrips(){
   const el=$('viewTrips'),trips=S.settings.trips,cur=trips.find(t=>t.id===S.trip);
   let h='';
   if(S.tripForm){
-    const t=S.tripForm==='new'?{name:'',start:todayStr(),end:todayStr(),budget:''}:trips.find(v=>v.id===S.tripForm)||{};
+    const lastP=([...trips].sort((a,b)=>b.start.localeCompare(a.start)).find(v=>(v.people||[]).length)||{}).people||[];
+    const t=S.tripForm==='new'?{name:'',start:todayStr(),end:todayStr(),budget:'',people:lastP}:trips.find(v=>v.id===S.tripForm)||{};
     h=`<div class="card"><h2>${S.tripForm==='new'?'Nova viagem':'Editar viagem'}</h2>
       <form class="f" id="tripForm" autocomplete="off">
         <div class="c3"><label>Nome / destino</label><input id="tfName" required maxlength="60" placeholder="Ex.: Férias em Salvador" value="${esc(t.name||'')}"></div>
         <div class="c3"><label>Orçamento total (R$, opcional)</label><input id="tfBudget" inputmode="decimal" placeholder="0,00" value="${t.budget?String(t.budget).replace('.',','):''}"></div>
         <div class="c3"><label>Início</label><input id="tfStart" type="date" required value="${esc(t.start||'')}"></div>
         <div class="c3"><label>Fim</label><input id="tfEnd" type="date" required value="${esc(t.end||'')}"></div>
+        <div class="c6"><label>Pessoas que dividem os gastos (separe por vírgula)</label><input id="tfPeople" maxlength="120" placeholder="Ex.: Marcos, Ana" value="${esc((t.people||[]).join(', '))}"></div>
         <div class="c6" style="display:flex;gap:8px"><button class="pri">Salvar</button><button type="button" id="tfCancel">Cancelar</button></div>
       </form></div>`;
   }else if(cur){
@@ -723,12 +743,14 @@ function renderTrips(){
           <div class="c3"><label>Descrição</label><input id="txDesc" required maxlength="80" placeholder="Ex.: Jantar"></div>
           <div class="c2"><label>Valor (R$)</label><input id="txAmount" required inputmode="decimal" placeholder="0,00"></div>
           <div><label>Data</label><input id="txDate" type="date" required min="${cur.start}" max="${cur.end}" value="${dd}"></div>
+          <div class="c6"><label>Quem pagou</label>${payerField(cur,i.list)}</div>
           <div class="c2"><label>Tipo de gasto</label><select id="txSub">${TSUB.map(c=>`<option>${esc(c)}</option>`).join('')}</select></div>
           <div class="c2"><label>Forma de pagamento</label><select id="txMethod">${METHODS.map(c=>`<option>${esc(c)}</option>`).join('')}</select></div>
           <div class="c2"><label class="ck" style="margin-top:22px"><input type="checkbox" id="txPaid" checked> Já pago</label></div>
           <div class="c6"><button class="pri" style="width:100%">Adicionar gasto</button></div></form></div>
         <div class="card"><h2>Por tipo de gasto</h2>${ks.length?ks.map(k=>`<div class="row"><div><b>${esc(k)}</b> ${brl.format(by[k])}<span class="mute"> · ${Math.round(by[k]/i.total*100)}%</span></div><div></div><div class="bar"><i style="width:${by[k]/i.total*100}%"></i></div></div>`).join(''):'<div class="empty">Nenhum gasto ainda.</div>'}</div>
-      <div class="card full"><h2>Gastos por dia</h2>${Object.keys(days).sort().reverse().map(d=>`<div class="dayh"><span>${fmtD(d)}</span><span>${brl.format(days[d].reduce((s,x)=>s+x.amount,0))}</span></div>`+days[d].map(x=>`<div class="item"><div class="t">${esc(x.desc)}<span class="tag">${esc(x.sub||x.cat)}</span><span class="tag">${MICON[x.method]||''} ${esc(x.method||'—')}</span>${x.paid?'':'<span class="tag pend">pendente</span>'}</div><span class="v out">− ${brl.format(x.amount)}</span><button class="ghost" data-tdel="${x.id}" data-tym="${x.date.slice(0,7)}" aria-label="Excluir">✕</button></div>`).join('')).join('')||'<div class="empty">Registre o primeiro gasto da viagem acima.</div>'}</div></div>`;
+      ${splitCard(cur,i.list)}
+      <div class="card full"><h2>Gastos por dia</h2>${Object.keys(days).sort().reverse().map(d=>`<div class="dayh"><span>${fmtD(d)}</span><span>${brl.format(days[d].reduce((s,x)=>s+x.amount,0))}</span></div>`+days[d].map(x=>`<div class="item"><div class="t">${esc(x.desc)}<span class="tag">${esc(x.sub||x.cat)}</span><span class="tag">${MICON[x.method]||''} ${esc(x.method||'—')}</span>${x.payer?`<span class="tag">👤 ${esc(x.payer)}</span>`:''}${x.paid?'':'<span class="tag pend">pendente</span>'}</div><span class="v out">− ${brl.format(x.amount)}</span><button class="ghost" data-tdel="${x.id}" data-tym="${x.date.slice(0,7)}" aria-label="Excluir">✕</button></div>`).join('')).join('')||'<div class="empty">Registre o primeiro gasto da viagem acima.</div>'}</div></div>`;
   }else{
     const sorted=[...trips].sort((a,b)=>b.start.localeCompare(a.start));
     h=`<div class="thead"><h2 style="margin:0;font-size:16px;text-transform:none;color:var(--ink)">Minhas viagens</h2><button class="pri" id="tNew">+ Nova viagem</button></div>`+
@@ -757,8 +779,9 @@ function renderTrips(){
     if(!name||!start||!end)return;
     if(end<start){$('tfEnd').setCustomValidity('O fim deve ser depois do início');$('tfEnd').reportValidity();setTimeout(()=>$('tfEnd').setCustomValidity(''),1500);return}
     if(isNaN(b)||b<0){$('tfBudget').setCustomValidity('Valor inválido');$('tfBudget').reportValidity();setTimeout(()=>$('tfBudget').setCustomValidity(''),1500);return}
-    if(S.tripForm==='new'){const t={id:uid(),name,start,end,budget:b};S.settings.trips.push(t);S.trip=t.id}
-    else{const t=S.settings.trips.find(v=>v.id===S.tripForm);if(t)Object.assign(t,{name,start,end,budget:b})}
+    const people=[...new Set($('tfPeople').value.split(',').map(v=>v.trim()).filter(Boolean))].slice(0,8);
+    if(S.tripForm==='new'){const t={id:uid(),name,start,end,budget:b,people};S.settings.trips.push(t);S.trip=t.id}
+    else{const t=S.settings.trips.find(v=>v.id===S.tripForm);if(t)Object.assign(t,{name,start,end,budget:b,people})}
     S.tripForm=null;saveSettings();render();
   };
   const xf=$('tripTxForm');
@@ -767,7 +790,7 @@ function renderTrips(){
     const amount=parseMoney($('txAmount').value);
     if(isNaN(amount)||amount<=0){$('txAmount').setCustomValidity('Valor inválido');$('txAmount').reportValidity();setTimeout(()=>$('txAmount').setCustomValidity(''),1500);return}
     const date=$('txDate').value;
-    addTx({type:'expense',desc:$('txDesc').value.trim(),amount,cat:'Viagem',sub:$('txSub').value,method:$('txMethod').value,date,paid:$('txPaid').checked,trip:S.trip},false);
+    addTx({type:'expense',desc:$('txDesc').value.trim(),amount,cat:'Viagem',sub:$('txSub').value,method:$('txMethod').value,date,paid:$('txPaid').checked,trip:S.trip,payer:($('txPayer').value||'').trim()},false);
     render();$('txDesc').focus();
   };
   const dEl=$('txDate');if(dEl)dEl.onchange=()=>{$('txPaid').checked=dEl.value<=todayStr()};
